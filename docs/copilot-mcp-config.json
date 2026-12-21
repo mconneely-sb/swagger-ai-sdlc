@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "swagger": {
+      "type": "local",
+      "command": "npx",
+      "args": ["-y", "@smartbear/mcp@0.45.0"],
+      "env": {
+        "SWAGGER_API_KEY": "${COPILOT_MCP_SWAGGER_API_KEY}",
+        "MCP_CLIENTS": "Swagger"
+      },
+      "tools": [
+        "swagger_search_apis_and_domains",
+        "swagger_get_api_definition",
+        "swagger_create_api_from_prompt",
+        "swagger_create_or_update_api",
+        "swagger_patch_api",
+        "swagger_validate_api",
+        "swagger_scan_api_standardization",
+        "swagger_standardize_api"
+      ]
+    }
+  }
+}

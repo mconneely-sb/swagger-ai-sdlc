@@ -1,0 +1,122 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      swagger_org:
+        description: Swagger organisation (default MConneely)
+        required: false
+      portal_name:
+        description: Swagger Portal subdomain (default mconneely)
+        required: false
+      portal_product_name:
+        description: Portal product name, found or created (default swagger-ai-sdlc-product)
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false   # never cancel a half-finished publish
+
+# Each overridable value resolves: manual-run input, then repository variable, then default.
+env:
+  SPEC: openapi.yaml
+  SWAGGER_ORG: ${{ inputs.swagger_org || vars.SWAGGER_ORG || 'MConneely' }}
+  SWAGGER_API_NAME: ${{ vars.SWAGGER_API_NAME }}
+  PORTAL_NAME: ${{ inputs.portal_name || vars.PORTAL_NAME || 'mconneely' }}
+  PORTAL_PRODUCT_NAME: ${{ inputs.portal_product_name || vars.PORTAL_PRODUCT_NAME || 'swagger-ai-sdlc-product' }}
+  PORTAL_PRODUCT_SLUG: ${{ vars.PORTAL_PRODUCT_SLUG || 'swagger-ai-sdlc' }}
+  SMARTBEAR_MCP_VERSION: ${{ vars.SMARTBEAR_MCP_VERSION || '0.45.0' }}
+
+jobs:
+  governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --prefix scripts
+      - name: Governance re-scan (Swagger MCP)
+        env:
+          SWAGGER_API_KEY: ${{ secrets.SWAGGER_API_KEY }}
+        run: node scripts/governance-scan.mjs "$SPEC"
+
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci && npm test
+
+  deploy:
+    needs: [governance, build-test]
+    runs-on: ubuntu-latest
+    environment: production       # required reviewers approve here
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Deploy API (PLACEHOLDER)
+        run: |
+          echo "TODO: replace with the real deployment"
+          echo "TODO: add a smoke test that fails this job if the API is unhealthy"
+
+  publish-studio:
+    needs: deploy
+    runs-on: ubuntu-latest
+    outputs:
+      published: ${{ steps.studio.outputs.published }}
+      version: ${{ steps.studio.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: studio
+        env:
+          SWAGGER_API_KEY: ${{ secrets.SWAGGER_API_KEY }}
+        run: bash scripts/studio-publish.sh "$SPEC"
+
+  # Finds the product by name (creating it if missing), adds an API reference entry for
+  # this version (entries are pinned to one version), then publishes.
+  publish-portal:
+    needs: publish-studio
+    if: needs.publish-studio.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --prefix scripts
+      - name: Publish Portal product (Swagger MCP)
+        env:
+          SWAGGER_API_KEY: ${{ secrets.SWAGGER_API_KEY }}
+          PORTAL_PREVIEW: ${{ vars.PORTAL_PREVIEW || 'true' }}
+        run: |
+          SPEC_VERSION=$(yq '.info.version' "$SPEC")
+          SPEC_TITLE=$(yq '.info.title' "$SPEC")
+          if [ "$(yq '.openapi' "$SPEC")" != "null" ]; then
+            SPEC_FORMAT="openapi-$(yq '.openapi' "$SPEC")"
+          else
+            SPEC_FORMAT="asyncapi-$(yq '.asyncapi' "$SPEC")"
+          fi
+          export SPEC_VERSION SPEC_TITLE SPEC_FORMAT
+          node scripts/portal-publish.mjs "$SPEC"
+
+  report-failure:
+    needs: [governance, build-test, deploy, publish-studio, publish-portal]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create release-failure --color B60205 --force >/dev/null
+          gh issue create --label release-failure \
+            --title "Release failed on main (${GITHUB_SHA::7})" \
+            --body "Run: $RUN_URL. If governance failed, assign this issue to Copilot to fix openapi.yaml on a new branch."

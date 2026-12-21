@@ -1,0 +1,11 @@
+{
+  "name": "swagger-ai-sdlc",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Design-first API: openapi.yaml is the contract; Copilot implements it.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test"
+  }
+}

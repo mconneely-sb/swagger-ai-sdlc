@@ -1,0 +1,27 @@
+name: Copilot setup steps
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+  pull_request:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+
+jobs:
+  # The job must be named copilot-setup-steps. It runs before Copilot's cloud agent starts.
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22   # @smartbear/mcp requires Node >= 22
+      - name: Warm the SmartBear MCP package
+        env:
+          SMARTBEAR_MCP_VERSION: ${{ vars.SMARTBEAR_MCP_VERSION || '0.45.0' }}
+        run: npm cache add "@smartbear/mcp@${SMARTBEAR_MCP_VERSION}"
+      - name: Install project dependencies
+        run: |
+          npm ci
+          npm ci --prefix scripts
