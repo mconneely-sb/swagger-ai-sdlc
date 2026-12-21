@@ -1,0 +1,23 @@
+name: API change
+description: Ask Copilot to design and implement an API change
+title: "[API] "
+labels: [api-change]
+body:
+  - type: textarea
+    id: change
+    attributes:
+      label: What should the API do?
+      description: Resources, operations, fields, rules. Plain language is fine.
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Change type
+      options: [New API, Additive change, Breaking change]
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
